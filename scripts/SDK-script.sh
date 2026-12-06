@@ -9,6 +9,7 @@ AURORA_CONFIG_REPO="${AURORA_CONFIG_REPO:-https://github.com/eamonxg/luci-app-au
 OPENLIST2_REPO="${OPENLIST2_REPO:-https://github.com/laipeng668/luci-app-openlist2}"
 DJONEHUB_REPO="${DJONEHUB_REPO:-https://github.com/563617356/luci-app-djonehub}"
 VOHIVE_REPO="${VOHIVE_REPO:-https://github.com/563617356/luci-app-vohive}"
+LUCI_IPTV_REPO="${LUCI_IPTV_REPO:-https://github.com/563617356/luci-IPTV}"
 # djonehub-core / vohive-core 只打包预编译二进制，仓库里的 files/ 目录是空的（仅 .gitkeep），
 # 必须在编译前把对应架构的二进制下载进去，否则 install 阶段会报
 # "install: cannot stat './files/djonehub-arm64': No such file or directory"。
@@ -63,7 +64,7 @@ normalize_package_group() {
     "" | all | "全部")
       printf 'all\n'
       ;;
-    aria2 | nginx | samba | luci-app-aria2 | luci-app-frpc | luci-app-frps | luci-app-gecoosac | luci-app-openlist2 | luci-app-djonehub | luci-app-vohive | luci-theme-aurora)
+    aria2 | nginx | samba | luci-app-aria2 | luci-app-frpc | luci-app-frps | luci-app-gecoosac | luci-app-openlist2 | luci-app-djonehub | luci-app-vohive | luci-app-iptv-vlan | luci-theme-aurora)
       printf '%s\n' "$selection"
       ;;
     ariang)
@@ -91,7 +92,7 @@ normalize_package_group() {
       printf 'luci-app-openlist2\n'
       ;;
     *)
-      die "Unsupported PACKAGE_SELECTION: ${1:-} (supported: all, aria2, nginx, samba, luci-app-aria2, luci-app-frpc, luci-app-frps, luci-app-gecoosac, luci-app-openlist2, luci-app-djonehub, luci-app-vohive, luci-theme-aurora; legacy aliases: ariang, samba4, frp, gecoosac, openlist2; 多个分组可用英文逗号分隔，例如 samba,aria2)"
+      die "Unsupported PACKAGE_SELECTION: ${1:-} (supported: all, aria2, nginx, samba, luci-app-aria2, luci-app-frpc, luci-app-frps, luci-app-gecoosac, luci-app-openlist2, luci-app-djonehub, luci-app-vohive, luci-app-iptv-vlan, luci-theme-aurora; legacy aliases: ariang, samba4, frp, gecoosac, openlist2; 多个分组可用英文逗号分隔，例如 samba,aria2)"
       ;;
   esac
 }
@@ -425,6 +426,8 @@ load_custom_packages() {
   # DJOneHub / VoHive（563617356 自有仓库，单独编译用）
   git_sparse_clone main "$DJONEHUB_REPO" package djonehub-core luci-app-djonehub
   git_sparse_clone main "$VOHIVE_REPO" package vohive-core luci-app-vohive
+  # IPTV VLAN（填 VID）插件：luci-IPTV 仓库根目录下为 luci-app-iptv-vlan
+  git_sparse_clone main "$LUCI_IPTV_REPO" package luci-app-iptv-vlan
 }
 
 latest_github_release_tag() {
@@ -631,6 +634,11 @@ enable_selected_package_configs() {
     else
       log "luci-app-samba4 not found in luci feed, samba group builds CLI packages only"
     fi
+  fi
+
+  if selection_in luci-app-iptv-vlan; then
+    config_symbol_enabled "CONFIG_PACKAGE_luci-app-iptv-vlan" ||
+      set_config_symbol "CONFIG_PACKAGE_luci-app-iptv-vlan" "$config_file" y
   fi
 }
 
@@ -847,6 +855,10 @@ generate_artifact_filters() {
     add_artifact_package luci-app-vohive
   fi
 
+  if selection_in luci-app-iptv-vlan && config_package_enabled luci-app-iptv-vlan; then
+    add_artifact_package luci-app-iptv-vlan
+  fi
+
   [ "${#ARTIFACT_PACKAGE_NAMES[@]}" -gt 0 ] || die "No package artifact filters were generated for PACKAGE_SELECTION=$PACKAGE_SELECTION"
 }
 
@@ -967,6 +979,11 @@ artifact_package_group() {
   if package_file_matches_name "$package_file_name" vohive-core ||
     package_file_matches_name "$package_file_name" luci-app-vohive; then
     printf 'luci-app-vohive\n'
+    return 0
+  fi
+
+  if package_file_matches_name "$package_file_name" luci-app-iptv-vlan; then
+    printf 'luci-app-iptv-vlan\n'
     return 0
   fi
 
@@ -1161,6 +1178,10 @@ generate_compile_targets() {
 
   if selection_in luci-app-vohive && config_package_enabled luci-app-vohive; then
     add_compile_target package/luci-app-vohive/compile
+  fi
+
+  if selection_in luci-app-iptv-vlan && config_package_enabled luci-app-iptv-vlan; then
+    add_compile_target package/luci-app-iptv-vlan/compile
   fi
 
   [ "${#COMPILE_TARGETS[@]}" -gt 0 ] || die "No matching package compile targets were enabled by $PACKAGE_CONFIG_FILES for PACKAGE_SELECTION=$PACKAGE_SELECTION"
